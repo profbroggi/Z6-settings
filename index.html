@@ -294,6 +294,24 @@ select,input[type=datetime-local],input[type=number]{width:100%;min-height:44px;
   </div>
 </section>
 
+<style>
+.vbar{position:fixed;left:0;right:0;bottom:0;z-index:1000;background:color-mix(in srgb,var(--bg2) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+.vbar .in{max-width:1240px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.vbar button{flex:1;min-height:52px;border-radius:26px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:700 17px "Red Hat Text",sans-serif;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.vbar button svg{width:22px;height:22px}
+#vMic.on{background:var(--sun);color:var(--onsun);border-color:var(--sun)}
+#vStatus{font-size:13px;color:var(--mut);text-align:center;min-height:1.2em;margin-top:4px}
+body{padding-bottom:calc(170px + env(safe-area-inset-bottom))}
+.card.sel{outline:3px solid var(--sun);outline-offset:2px}
+</style>
+<div class="vbar" role="region" aria-label="Voce">
+  <div class="in">
+    <button id="vRead" type="button" aria-label="Leggi ad alta voce"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>Leggi</button>
+    <button id="vMic" type="button" aria-label="Dai un comando vocale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Parla</button>
+  </div>
+  <form class="in" id="vForm" style="margin-top:8px"><input id="vCmd" type="text" enterkeyhint="go" autocomplete="off" placeholder="Comando: scrivi o detta col microfono della tastiera" aria-label="Comando" style="flex:1;min-height:44px;font-size:16px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 16px"><button type="submit" style="flex:0 0 auto;min-height:44px;padding:0 16px">Vai</button></form>
+  <div id="vStatus" aria-live="polite"></div>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 /* Z6 III Settings — motore di calcolo.
@@ -875,7 +893,7 @@ function render(){
   applyWx(lat,lon,date);state.meteo=val('meteo');
   const t=$('temp').value===''?null:parseFloat($('temp').value);
   cur={lat,lon,date};
-  const r=GR.analyze({date,lat,lon,meteo:state.meteo,scena:state.scena,supporto:state.supporto,temp:t,vento:lastWind,stile:state.stile});
+  const r=lastR=GR.analyze({date,lat,lon,meteo:state.meteo,scena:state.scena,supporto:state.supporto,temp:t,vento:lastWind,stile:state.stile});
   $('placeLbl').textContent=(gps?'Posizione attuale':custom?`${lat.toFixed(3)}, ${lon.toFixed(3)}`:p.n)+' · '+date.toLocaleString('it-IT',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
   $('phase').textContent=r.phase.label;
   $('until').textContent=r.end?`fino alle ${GR.hhmm(r.end.at)}, poi ${r.end.next.toLowerCase()}`:'';
@@ -902,8 +920,9 @@ function render(){
     <dl class="params">${x.params.map(([k,v])=>`<dt>${esc(k)}</dt><dd class="${key.includes(k)?'key':''}">${esc(v)}</dd>`).join('')}</dl>
     ${x.grkit&&x.grkit.length?`<div class="gk"><h4>GRKit 1.8 (sostituisce l’Image Control)</h4><dl class="params">${x.grkit.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`:''}
     ${x.consigli.length?`<ul>${x.consigli.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`:''}
-    <button class="btn" type="button" data-i="${i}">Copia parametri</button></article>`}).join('');
-  $('cards').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+    <div class="row" style="flex:0 0 auto;gap:8px;margin-top:auto"><button class="btn" type="button" data-i="${i}">Copia parametri</button><button class="btn" type="button" data-say="${i}">Ascolta</button></div></article>`}).join('');
+  $('cards').querySelectorAll('button[data-say]').forEach(b=>b.onclick=()=>{curIdx=+b.dataset.say;readCurrent()});
+  $('cards').querySelectorAll('button[data-i]').forEach(b=>b.onclick=async()=>{
     const x=r.recipes[+b.dataset.i];const txt=x.titolo+'\n'+x.params.map(([k,v])=>`${k}: ${v}`).join('\n')+(x.grkit&&x.grkit.length?'\nGRKit\n'+x.grkit.map(([k,v])=>`${k}: ${v}`).join('\n'):'');
     try{await navigator.clipboard.writeText(txt);b.textContent='Copiato'}catch(e){b.textContent='Copia non disponibile'}
     setTimeout(()=>b.textContent='Copia parametri',1800)});
@@ -1000,6 +1019,132 @@ function calc(){
   $('icOut').textContent=`${tr.frames} scatti, cielo ruotato di ${Math.round(tr.arc)}°`;
 }
 ['cF','cN','cS','sF','sN','ndT','ndS','icM','icE'].forEach(i=>$(i).addEventListener('input',calc));calc();
+
+/* ---------- voce: lettura ad alta voce e comandi vocali ---------- */
+let lastR=null,curIdx=0,itVoice=null,rec=null,listening=false;
+const synth=window.speechSynthesis||null;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition||null;
+function pickVoice(){if(!synth)return;const v=synth.getVoices().filter(x=>/^it/i.test(x.lang));itVoice=v.find(x=>/enhanced|premium|alice|federica|luca/i.test(x.name))||v[0]||null}
+if(synth){pickVoice();try{synth.onvoiceschanged=pickVoice}catch(e){}}
+function vstatus(t){$('vStatus').textContent=t}
+let ttsReady=false;
+function unlockTTS(){if(ttsReady||!synth)return;try{const u=new SpeechSynthesisUtterance(' ');u.volume=0;u.lang='it-IT';synth.speak(u);ttsReady=true}catch(e){}}
+function say(text){
+  if(!synth){vstatus('Lettura ad alta voce non disponibile in questo browser.');return}
+  try{synth.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='it-IT';if(itVoice)u.voice=itVoice;u.rate=1;u.onend=()=>vstatus('');vstatus('Sto leggendo…');synth.speak(u)}catch(e){vstatus('Lettura non riuscita.')}
+}
+// Trasforma simboli e abbreviazioni in parole pronunciabili
+function parlato(s){
+  return String(s)
+    .replace(/RAW\+JPEG/g,'RAW più JPEG').replace(/B&N/g,'bianco e nero').replace(/Hi-Contrast B&W/g,'Hi Contrast bianco e nero')
+    .replace(/f\/(\d+),(\d+)/g,'f $1 virgola $2').replace(/f\/(\d+)/g,'f $1')
+    .replace(/1\/(\d+)/g,'un $1esimo').replace(/(\d+)′\s*(\d+)″/g,'$1 minuti e $2 secondi')
+    .replace(/(\d+),(\d+)″/g,'$1 virgola $2 secondi').replace(/(\d+)″/g,'$1 secondi')
+    .replace(/−/g,'meno ').replace(/\+(\d)/g,'più $1').replace(/(\d),(\d)/g,'$1 virgola $2')
+    .replace(/(\d+)\s?K\b/g,'$1 kelvin').replace(/\s*→\s*circa/g,', circa').replace(/→/g,', ').replace(/\bmax\b/g,'massimo').replace(/\bmin\b/g,'minimo')
+    .replace(/(\d+)\s?mm\b/g,'$1 millimetri').replace(/(\d+)\s?m\b/g,'$1 metri').replace(/(\d+)°/g,'$1 gradi').replace(/%/g,' per cento')
+    .replace(/\bAF\b/g,'autofocus').replace(/\bMF\b/g,'fuoco manuale').replace(/\bSR\b/g,'stabilizzatore')
+    .replace(/[›•·]/g,', ').replace(/\s+/g,' ');
+}
+const MODI={'A':'priorità di diaframma','S':'priorità di tempi','M':'manuale','P':'programma'};
+function recipeText(x,i,tot){
+  const P=Object.fromEntries(x.params),out=[];
+  out.push(`Ricetta ${i+1} di ${tot}: ${x.titolo}.`);
+  out.push(`Modalità ${MODI[P['Modalità']]||P['Modalità']}. Focale ${P['Focale']}. Diaframma ${P['Diaframma']}. Tempo ${P['Tempo']}. ISO ${P['ISO']}.`);
+  if(P['Filtro ND']&&P['Filtro ND']!=='non serve')out.push(`Filtro ND ${P['Filtro ND']}.`);
+  if(P['VR (sensore)']&&P['VR (sensore)']!=='Normal')out.push(`VR ${P['VR (sensore)']}.`);
+  out.push(`Messa a fuoco: ${P['Messa a fuoco']}. Compensazione ${P['Compensazione']}. Bilanciamento del bianco ${P['Bil. del bianco']}.`);
+  if(P['Esposimetro']&&P['Esposimetro']!=='Matrix')out.push(`Esposimetro ${P['Esposimetro']}.`);
+  if(P['Scatto']&&P['Scatto']!=='Singolo')out.push(`Scatto: ${P['Scatto']}.`);
+  out.push(`Picture Control ${P['Picture Control']}${P['Regolazioni Picture Control']?', '+P['Regolazioni Picture Control']:''}${P['Area immagine']?'. Area immagine '+P['Area immagine']:''}.`);
+  if(x.uslot)out.push(`Corrisponde al tuo ${x.uslot}.`);
+  if(x.consigli&&x.consigli[0])out.push('Consiglio: '+x.consigli[0]);
+  return parlato(out.join(' '));
+}
+function summaryText(){
+  if(!lastR)return 'Sto ancora calcolando.';
+  const r=lastR,t=[`${r.phase.label}${r.end?`, fino alle ${GR.hhmm(r.end.at)}`:''}.`,`Luce stimata E V ${String(r.ev).replace('.',',')}.`];
+  const w=$('wxStatus').textContent;if(w&&!/non disponibile|Scarico/.test(w))t.push(w);
+  t.push(`Ci sono ${r.recipes.length} ricette. Di' "leggi" per sentire la prima, "prossima" per passare alla successiva.`);
+  return parlato(t.join(' '));
+}
+function highlight(){document.querySelectorAll('.card').forEach((c,i)=>c.classList.toggle('sel',i===curIdx));const c=document.querySelectorAll('.card')[curIdx];if(c)c.scrollIntoView({behavior:'smooth',block:'start'})}
+function readCurrent(){if(!lastR||!lastR.recipes.length)return say('Nessuna ricetta disponibile.');curIdx=Math.min(curIdx,lastR.recipes.length-1);highlight();say(recipeText(lastR.recipes[curIdx],curIdx,lastR.recipes.length))}
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const STY=[[/cartier|bresson/,'hcb'],[/moriyama/,'moriyama'],[/fan ?ho|fanho/,'fanho'],[/leiter|laiter/,'leiter'],[/maier|meier|mayer/,'maier'],[/winogrand|vinogrand/,'winogrand'],[/webb|alex web/,'webb'],[/\bparr\b|martin par/,'parr']];
+const SCN=[[/folla|mercat/,'folla'],[/vetrin|riflessi/,'vetrine'],[/dettagl|textur/,'dettagli'],[/architett/,'architettura'],[/panoram|paesagg/,'paesaggio'],[/ritratt/,'ritratto'],[/strada|persone/,'strada']];
+const MET=[[/sereno|sole/,'sereno'],[/poco nuvol/,'poco'],[/coperto|nuvoloso/,'coperto'],[/nebbia/,'nebbia'],[/pioggia|piove/,'pioggia'],[/neve|nevica/,'neve']];
+function setAndRender(fn,msg){fn();render();curIdx=0;setTimeout(()=>{say(parlato(msg)+' '+(lastR&&lastR.recipes[0]?recipeText(lastR.recipes[0],0,lastR.recipes.length):''));highlight()},50)}
+
+const PKEYS=[[/focale|zoom|millimetr/,'Focale'],[/modalit|\bmodo\b/,'Modalità'],[/diaframm|apertura/,'Diaframma'],[/\btemp[oi]\b|otturator/,'Tempo'],[/\biso\b|sensibilit/,'ISO'],[/fuoco|messa a fuoco/,'Messa a fuoco'],[/compensaz/,'Compensazione'],[/bilanciam|bianco|\bwb\b/,'Bil. del bianco'],[/esposimetr|misurazion/,'Esposimetro'],[/stabilizz|\bvr\b/,'VR (sensore)'],[/\bnd\b|filtro/,'Filtro ND'],[/scatto|autoscatto|drive/,'Scatto']];
+const ORD=[[/\b(prima|primo|1|uno)\b/,0],[/\b(seconda|secondo|2|due)\b/,1],[/\b(terza|terzo|3|tre)\b/,2],[/\b(quarta|quarto|4|quattro)\b/,3]];
+function readParts(t){
+  if(!lastR||!lastR.recipes.length)return false;
+  const x=lastR.recipes[curIdx],P=Object.fromEntries(x.params),out=[];
+  for(const [re,k] of PKEYS)if(re.test(t)&&P[k]!=null)out.push(`${k==='Bil. del bianco'?'Bilanciamento del bianco':k==='Modalità'?'Modalità':k}: ${k==='Modalità'?(MODI[P[k]]||P[k]):P[k]}.`);
+  if(/look|picture|control|colore|area|formato/.test(t))out.push(`Picture Control ${P['Picture Control']}${P['Regolazioni Picture Control']?', '+P['Regolazioni Picture Control']:''}${P['Area immagine']?'. Area immagine '+P['Area immagine']:''}.`);
+  if(/idea|descrizion|cosa fotograf|come si fa/.test(t))out.push(x.idea);
+  if(/consigl/.test(t)&&/ricetta|questa|suggeriment/.test(t))out.push('Consigli: '+x.consigli.join(' '));
+  if(!out.length)return false;
+  highlight();say(parlato(`${x.titolo}. `+out.join(' ')));return true;
+}
+function readShort(){if(!lastR)return;const x=lastR.recipes[curIdx],P=Object.fromEntries(x.params);highlight();
+  say(parlato(`${x.titolo}: ${MODI[P['Modalità']]||P['Modalità']}, ${P['Focale']}, ${P['Diaframma']}, ${P['Tempo']}, ISO ${P['ISO'].replace(/^.*circa\s*/,'circa ')}, compensazione ${P['Compensazione']}.`))}
+function readList(){if(!lastR)return;say(parlato('Le ricette sono: '+lastR.recipes.map((x,i)=>`${i+1}, ${x.titolo}${x.uslot?' ('+x.uslot+')':''}`).join('; ')+'. Di\' per esempio "leggi la seconda".'))}
+function readTimes(){if(!lastR)return;const T=lastR.times,h=d=>d?GR.hhmm(d):'non disponibile';
+  say(parlato(`Alba ${h(T[-0.833]&&T[-0.833].rise)}. Ora d'oro della sera dalle ${h(T[6]&&T[6].set)} alle ${h(T[-4]&&T[-4].set)}. Ora blu fino alle ${h(T[-8]&&T[-8].set)}. Tramonto ${h(T[-0.833]&&T[-0.833].set)}. Notte dalle ${h(T[-12]&&T[-12].set)}.`))}
+function readMoon(){if(!lastR)return;const m=lastR.moon;say(parlato(`${m.name}, illuminata al ${Math.round(m.fraction*100)}%, ${m.up?`visibile a ${GR.dirName(m.az)}, ${Math.round(m.alt)}° sopra l'orizzonte`:'sotto l\'orizzonte'}.`))}
+function readSun(){if(!lastR)return;const s=lastR.sun;say(parlato(s.alt>0?`Il sole è a ${s.dir}, ${Math.round(s.alt)}° sopra l'orizzonte.`:`Il sole è sotto l'orizzonte di ${Math.round(-s.alt)}°.`))}
+function handle(raw){
+  const t=norm(raw);vstatus(`Ho capito: “${raw}”`);
+  if(/\b(stop|basta|zitto|silenzio)\b/.test(t)){synth&&synth.cancel();return vstatus('')}
+  if(/\b(leggi|dimmi|qual e|quanto|che)\b/.test(t)||/^(diaframm|tempo|iso|fuoco|compensaz|look|idea|bilanciam)/.test(t)){
+    const sl=t.match(/\bu ?(1|2|3|uno|due|tre)\b/);if(sl&&lastR){const n={uno:1,due:2,tre:3}[sl[1]]||sl[1],i=lastR.recipes.findIndex(x=>x.uslot==='U'+n);if(i<0)return say(`Nessuna ricetta corrisponde a U${n} con questa luce.`);curIdx=i;return readCurrent()}
+    if(/elenco|titoli|quali ricette|tutte le ricette/.test(t))return readList();
+    if(/orar|alba|tramonto|ora d.?oro|ora blu/.test(t))return readTimes();
+    if(/\bluna\b/.test(t))return readMoon();
+    if(/\bsole\b/.test(t)&&!/stile/.test(t))return readSun();
+    if(/breve|essenzial|principal|riassunto|in sintesi/.test(t))return readShort();
+    if(/leggi (lo )?stile|ricetta (dello )?stile/.test(t)&&lastR){const i=lastR.recipes.findIndex(x=>x.stile);if(i<0)return say('Nessuno stile scelto. Di\' per esempio stile Moriyama.');curIdx=i;return readCurrent()}
+    for(const [re,i] of ORD)if(re.test(t)&&/ricett|leggi la|leggi il|numero/.test(t)&&lastR&&i<lastR.recipes.length){curIdx=i;return readCurrent()}
+    if(readParts(t))return;
+  }
+  if(/aiuto|comandi|cosa posso/.test(t))return say('Per leggere puoi dire: leggi, leggi breve, leggi diaframma e tempo, leggi ISO, leggi focale, leggi il Picture Control, leggi l\'idea, leggi i consigli della ricetta, leggi la seconda, leggi U1, leggi elenco, leggi orari, leggi luna, leggi sole, luce, consigli, meteo. Per navigare: prossima, precedente. Per cambiare: stile Moriyama, nessuno stile, scena folla, treppiede, a mano, meteo nebbia, adesso. Di\' stop per interrompere.');
+  if(/prossim|avanti|successiv|next/.test(t)){if(!lastR)return;curIdx=(curIdx+1)%lastR.recipes.length;return readCurrent()}
+  if(/precedent|indietro/.test(t)){if(!lastR)return;curIdx=(curIdx-1+lastR.recipes.length)%lastR.recipes.length;return readCurrent()}
+  if(/nessuno stile|senza stile|togli (lo )?stile/.test(t))return setAndRender(()=>{$('stile').value=''},'Stile rimosso.');
+  for(const [re,k] of STY)if(re.test(t))return setAndRender(()=>{$('stile').value=k},`Stile ${$('stile').querySelector(`option[value="${k}"]`).textContent}.`);
+  if(/treppiede|cavalletto/.test(t))return setAndRender(()=>setRadio('supporto','treppiede'),'Treppiede.');
+  if(/a mano|mano libera/.test(t))return setAndRender(()=>setRadio('supporto','mano'),'A mano libera.');
+  if(/meteo/.test(t)){for(const [re,k] of MET)if(re.test(t))return setAndRender(()=>{setRadio('meteo',k);manualMeteo=true;$('wxReset').style.display=''},`Meteo ${k}.`);return say(parlato($('wxStatus').textContent||'Meteo non disponibile.'))}
+  for(const [re,k] of SCN)if(re.test(t))return setAndRender(()=>setRadio('scena',k),`Scena ${$(`scena-${k}`).nextElementSibling.textContent}.`);
+  if(/adesso|ora attuale|aggiorna/.test(t))return setAndRender(()=>{$('quando').value=localISO(new Date())},'Aggiornato all\'ora attuale.');
+  if(/consigl/.test(t))return say(parlato('Consigli. '+lastR.tips.slice(0,4).join(' ')));
+  if(/luce|situazione|com'e|come e/.test(t))return say(summaryText());
+  if(/leggi|impostazion|ricetta|parametri|ripeti/.test(t))return readCurrent();
+  say('Non ho capito. Di\' aiuto per sentire i comandi.');
+}
+function listen(){
+  unlockTTS();
+  const standalone=!!(navigator.standalone||window.matchMedia('(display-mode: standalone)').matches);
+  if(!SR){vstatus(standalone?'Dall’icona Home iOS non dà il riconoscimento vocale: usa il campo Comando qui sotto (microfono della tastiera) oppure apri il sito in Safari.':'Comandi vocali non disponibili qui: usa il campo Comando qui sotto con il microfono della tastiera.');$('vCmd').focus();return}
+  if(listening){try{rec.stop()}catch(e){}return}
+  synth&&synth.cancel();
+  let heard='',done=false,timer=null;
+  const finish=()=>{if(done)return;done=true;clearTimeout(timer);try{rec.stop()}catch(e){};if(heard.trim())handle(heard.trim());else vstatus('Non ho sentito nulla. Riprova, oppure usa il campo Comando.')};
+  try{
+    rec=new SR();rec.lang='it-IT';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
+    rec.onstart=()=>{listening=true;$('vMic').classList.add('on');vstatus('Ti ascolto… parla ora');timer=setTimeout(finish,7000)};
+    rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;heard=t;vstatus('… '+t);
+      clearTimeout(timer);const fin=e.results[e.results.length-1].isFinal;timer=setTimeout(finish,fin?100:1400)};
+    rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){done=true;vstatus(standalone?'Microfono non disponibile dall’icona Home: usa il campo Comando o apri il sito in Safari.':'Microfono non consentito: Impostazioni › Safari › Microfono › Consenti, e attiva Siri e dettatura.')}else if(e.error==='no-speech'){}else vstatus('Errore del microfono ('+e.error+'). Usa il campo Comando.')};
+    rec.onend=()=>{listening=false;$('vMic').classList.remove('on');finish()};
+    rec.start();
+  }catch(e){vstatus('Impossibile avviare il microfono: usa il campo Comando.')}
+}
+$('vForm').addEventListener('submit',e=>{e.preventDefault();unlockTTS();const v=$('vCmd').value.trim();if(v){handle(v);$('vCmd').value='';$('vCmd').blur()}});
+$('vRead').onclick=()=>{unlockTTS();if(synth&&synth.speaking){synth.cancel();return vstatus('')}say(summaryText()+' '+(lastR&&lastR.recipes[curIdx]?recipeText(lastR.recipes[curIdx],curIdx,lastR.recipes.length):''));highlight()};
+$('vMic').onclick=listen;
 
 for(const ev of['input','change'])document.addEventListener(ev,e=>{if(e.isTrusted&&e.target.name==='meteo'){manualMeteo=true;$('wxReset').style.display=''}});
 document.addEventListener('input',e=>{if(e.isTrusted&&e.target.id==='temp')tempAuto=false});
