@@ -15,7 +15,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#121418;--bg2:#1c1f26;--line:#2f333d;--ink:#f1f2f5;--mut:#a7adba;--blue:#3b4fd8;--teal:#4fc1c6;--sun:#ff9f43;--red:#e8452c;--night:#0a0b0e}
+:root{color-scheme:dark;--bg:#121418;--bg2:#1c1f26;--line:#2f333d;--ink:#f1f2f5;--mut:#a7adba;--blue:#3b4fd8;--teal:#4fc1c6;--sun:#ff9f43;--red:#e8452c;--night:#0a0b0e;--onsun:#0b1433}
+html[data-skin=blu]{--bg:#0b1433;--bg2:#121d47;--line:#26326b;--ink:#eef1ff;--mut:#a9b2e0;--sun:#f7e463;--teal:#4fc1c6;--night:#060b22;--onsun:#0b1433}
+html[data-skin=chiaro]{color-scheme:light;--bg:#f3f4f6;--bg2:#ffffff;--line:#d6d9e0;--ink:#14161b;--mut:#565d6b;--sun:#c2540a;--teal:#17797e;--night:#e4e7ed;--onsun:#ffffff}
+html[data-skin=rosso]{--bg:#000;--bg2:#140505;--line:#3a0e0e;--ink:#ff5a4a;--mut:#b23b30;--sun:#ff3b2f;--teal:#c8352a;--night:#000;--onsun:#000}
+html[data-skin=rosso] .bar,html[data-skin=rosso] #map,html[data-skin=rosso] #compass,html[data-skin=rosso] .legend i{filter:grayscale(1) sepia(1) hue-rotate(-50deg) saturate(4) brightness(.55)}
+html[data-skin=chiaro] #compass text{fill:#565d6b}
+
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
@@ -78,7 +84,7 @@ select,input[type=datetime-local],input[type=number]{width:100%;min-height:44px;
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips input{position:absolute;opacity:0;pointer-events:none}
 .chips label{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500;margin:0;color:var(--ink);font-size:15px}
-.chips input:checked+label{background:var(--sun);color:#0b1433;border-color:var(--sun);font-weight:700}
+.chips input:checked+label{background:var(--sun);color:var(--onsun);border-color:var(--sun);font-weight:700}
 .chips input:focus-visible+label{outline:3px solid var(--sun);outline-offset:2px}
 .btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 14px;cursor:pointer;font-weight:700}
 #coords{display:none}
@@ -105,6 +111,7 @@ select,input[type=datetime-local],input[type=number]{width:100%;min-height:44px;
       <div class="note" id="wxStatus"></div><button class="btn" id="wxReset" type="button" style="display:none;margin-top:8px">Usa il meteo previsto</button></fieldset>
     <fieldset class="field"><legend>Cosa fotografi</legend><div class="chips" id="scena"></div>
       <label for="stile" style="margin-top:14px">Stile di un maestro (facoltativo)</label><select id="stile"></select>
+      <label for="skin" style="margin-top:14px">Tema</label><select id="skin"><option value="grafite">Grafite</option><option value="blu">Notte blu</option><option value="chiaro">Chiaro (pieno sole)</option><option value="rosso">Rosso notturno</option></select>
       <legend style="margin-top:14px">Supporto</legend><div class="chips" id="supporto"></div></fieldset>
   </div>
 </section>
@@ -116,7 +123,7 @@ select,input[type=datetime-local],input[type=number]{width:100%;min-height:44px;
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
 .card{background:var(--bg2);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;border-top:4px solid var(--c,var(--teal))}
 .card h3{font-size:24px;font-weight:800;display:flex;gap:10px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
-.badge{font:700 13px "Red Hat Text",sans-serif;background:var(--sun);color:#0b1433;border-radius:20px;padding:3px 10px}
+.badge{font:700 13px "Red Hat Text",sans-serif;background:var(--sun);color:var(--onsun);border-radius:20px;padding:3px 10px}
 .idea{margin:0;color:var(--ink)}
 .params{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0;font-size:15px}
 .params dt{color:var(--mut)}
@@ -756,6 +763,11 @@ chips('meteo','meteo',METEO);chips('scena','scena',SCENA);chips('supporto','supp
 const pad=n=>String(n).padStart(2,'0');
 const localISO=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 let saved={};try{saved=JSON.parse(localStorage.getItem('z6settings')||'{}')}catch(e){}
+const SKINBG={grafite:'#121418',blu:'#0b1433',chiaro:'#f3f4f6',rosso:'#000000'};
+function applySkin(s){if(!SKINBG[s])s='grafite';document.documentElement.dataset.skin=s;const m=document.querySelector('meta[name=theme-color]');if(m)m.content=SKINBG[s];$('skin').value=s;try{localStorage.setItem('skin',s)}catch(e){}}
+let skin0='grafite';try{skin0=localStorage.getItem('skin')||'grafite'}catch(e){}
+applySkin(skin0);
+$('skin').addEventListener('change',e=>applySkin(e.target.value));
 const setRadio=(n,v)=>{const r=document.querySelector(`input[name=${n}][value="${v}"]`);if(r)r.checked=true};
 $('luogo').value=saved.luogo||('geolocation' in navigator?'gps':'sacromonte');
 $('lat').value=saved.lat||'';$('lon').value=saved.lon||'';
